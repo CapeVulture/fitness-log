@@ -654,12 +654,12 @@ function viewFood(){
     <section class="card"><h2>Add your own</h2>
       <p class="muted small" style="margin:-4px 0 10px">Type the calories if you know them. If not, use the calculator: pick the food or dish under By weight and enter the grams.</p>
       <form class="addform" id="addfood">
-        <label class="field wide">Food<input id="ff-name" required value="${esc(f.name||"")}" placeholder="e.g. Pad see ew"></label>
-        <label class="field">kcal<input id="ff-kcal" type="number" inputmode="numeric" required value="${esc(f.kcal||"")}"></label>
+        <label class="field wide">Food<input id="ff-name" value="${esc(f.name||"")}" placeholder="e.g. Pad see ew"></label>
+        <label class="field">kcal<input id="ff-kcal" type="number" inputmode="numeric" value="${esc(f.kcal||"")}"></label>
         <label class="field">Protein g<input id="ff-p" type="number" inputmode="numeric" value="${esc(f.p||"")}"></label>
         <label class="field" style="flex-direction:row;display:flex;align-items:center;gap:6px;color:var(--fg)"><input id="ff-save" type="checkbox" style="width:auto"> Keep as a button</label>
         <button class="btn primary" type="submit">Add</button>
-      </form></section>
+      </form>${S.fdErr?`<p class="err">${esc(S.fdErr)}</p>`:""}</section>
     <section class="card"><h2>Tap to add</h2>
       <p class="muted small" style="margin:-4px 0 10px">Typical street portions, estimated. Turn on “Edit first” to adjust the numbers before adding.</p>
       <div class="btns" style="margin-bottom:10px"><button class="btn ${S.editFirst?"primary":""}" data-act="editfirst">${S.editFirst?"Edit first: on":"Edit first: off"}</button></div>
@@ -761,6 +761,7 @@ function viewProgress(){
   ${historySection()}
   ${calcCard()}
   ${backupCard()}
+  ${moveCard()}
   <section class="card"><h2>Waist</h2>${waists.length?`<div class="tbl-wrap"><table><thead><tr><th>Date</th><th>cm</th><th>Change</th></tr></thead><tbody>${waists.slice(-8).reverse().map((w,i,a)=>`<tr><td>${parseKey(w.k).toLocaleDateString("en-GB",{day:"numeric",month:"short"})}</td><td>${fmt(w.v,1)}</td><td>${i<a.length-1?fmt(w.v-a[i+1].v,1):"–"}</td></tr>`).join("")}</tbody></table></div>`:'<p class="empty">Measure your waist once a week. It shows fat loss around the middle better than the scale does.</p>'}</section>
   <section class="card"><h2>Targets</h2>
     <div class="qgrid">
@@ -788,6 +789,17 @@ function weekHistory(){
 }
 function histSlice(){const h=weekHistory(),r=S.histRange||"12";return r==="all"?h:h.slice(-Number(r))}
 function wkLabel(ws){return parseKey(ws).toLocaleDateString("en-GB",{day:"numeric",month:"short"})}
+let downloadsNS=null;
+function moveCard(){
+  if(!downloadsNS)return "";
+  return `<section class="card"><h2>Backup / move to the offline app</h2>
+    <p class="muted small" style="margin:-4px 0 10px">Saves all your entries as a backup file. To carry on in the offline app (capevulture.github.io/fitness-log), open this file there with “Open a backup file”.</p>
+    <div class="btns"><button class="btn primary" data-act="dlexport">Save backup file</button></div>${S.dlMsg?`<p class="small" style="margin:8px 0 0">${esc(S.dlMsg)}</p>`:""}</section>`;
+}
+function dlExport(){
+  const data=JSON.stringify({app:"fitness-log",version:1,exported:new Date().toISOString(),profile:Object.assign({},S.profile,{setupDone:true}),days:S.days});
+  downloadsNS.save({filename:"fitness-backup-"+todayKey()+".json",data}).then(()=>{S.dlMsg="Backup saved."}).catch(e=>{S.dlMsg=(e&&e.code==="cancelled")?"":"Couldn't save the file. Try again."}).finally(()=>render());
+}
 function weekPlanned(){return [0,1,2,3,4,5,6].reduce((a,i)=>a+DAYPLANS[WEEK[i]].s.length,0)}
 function historySection(){
   const h=histSlice().slice().reverse(),pr=S.profile;
@@ -886,6 +898,7 @@ document.addEventListener("click",ev=>{
   const b=ev.target.closest("[data-act]"); if(!b)return;
   const act=b.dataset.act, k=S.date;
   if(act==="range"){S.chartRange=b.dataset.v;render();return}
+  if(act==="dlexport"){if(downloadsNS)dlExport();return}
   if(act==="export"){exportBackup();return}
   if(act==="impno"){S.importPending=null;render();return}
   if(act==="impyes"){const ip=S.importPending;if(!ip)return;S.days=ip.days;S.profile=Object.assign({},DEFAULT_PROFILE,ip.profile,{setupDone:true});S.importPending=null;dirty.clear();profileDirty=true;flush();render();return}
@@ -927,7 +940,8 @@ document.addEventListener("submit",ev=>{
   if(ev.target.id==="setup"){ev.preventDefault();doSetup();return}
   if(ev.target.id!=="addfood")return; ev.preventDefault();
   const name=document.getElementById("ff-name").value.trim(),kcal=num(document.getElementById("ff-kcal").value),p=num(document.getElementById("ff-p").value)||0;
-  if(!name||kcal==null)return;
+  if(!name||kcal==null){S.fdErr=!name?"Type a name for the food.":"Type the calories. Don't know them? Use the calculator above: pick the food or dish under By weight and enter the grams.";render();return}
+  S.fdErr="";
   const d=editDay(S.date); addMeal(d,name,kcal,p);
   if(document.getElementById("ff-save").checked){S.profile.customFoods=(S.profile.customFoods||[]).concat({name,kcal,p});profileDirty=true}
   S.fd={}; touch(S.date); render();
