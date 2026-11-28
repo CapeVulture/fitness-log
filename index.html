@@ -505,7 +505,11 @@ function limitsCard(k){
 const FOOD100=[
   ["White rice, cooked",130,2.7,"1 plate of rice is about 160–200 g"],["Sticky rice, steamed",100,2,"1 bag is about 100–150 g"],["Brown rice, cooked",112,2.6,""],
   ["Rice noodles, cooked",108,1.8,"1 noodle bowl is about 150–200 g"],["Egg noodles, cooked",138,4.5,""],["Potato, boiled",87,1.9,""],
-  ["White bread",265,9,"1 slice is about 30 g"],["Oats, dry",389,17,""],
+  ["White bread",265,9,"1 slice is about 30 g"],["Oats, dry",389,17,""],["Pasta, cooked",158,5.8,"1 restaurant plate is about 250–350 g"],
+  ["Dish: spaghetti bolognese",140,7.5,"A big restaurant bowl is about 450–600 g"],["Dish: pasta carbonara",190,8,""],["Dish: lasagne",135,7.5,""],["Dish: pizza",266,11,"1 slice of a medium pizza is about 100 g"],
+  ["Dish: burger with bun",250,13,"A burger is about 200 g"],["Dish: French fries",312,3.4,""],["Dish: fried chicken",260,20,""],
+  ["Dish: pad thai",170,7,"1 plate is about 300 g"],["Dish: fried rice",165,5,"1 plate is about 300 g"],["Dish: green curry with chicken",120,8,"1 bowl is about 250 g, rice not included"],["Dish: massaman curry",150,8,""],
+  ["Parmesan / grated cheese",431,38,"1 tablespoon is about 5 g"],["Minced beef, cooked",250,26,""],
   ["Chicken breast, cooked",165,31,""],["Chicken thigh, skinless, cooked",209,26,""],["Pork loin, lean, cooked",200,27,""],["Minced pork, cooked",260,25,""],
   ["Beef, lean, cooked",220,27,""],["White fish, cooked",105,23,""],["Salmon, cooked",206,22,""],["Prawns, cooked",99,24,""],
   ["Egg",155,13,"1 egg is about 50 g"],["Tofu, firm",145,16,""],
@@ -648,6 +652,7 @@ function viewFood(){
   <div class="col">
     ${foodCalcCard()}
     <section class="card"><h2>Add your own</h2>
+      <p class="muted small" style="margin:-4px 0 10px">Type the calories if you know them. If not, use the calculator: pick the food or dish under By weight and enter the grams.</p>
       <form class="addform" id="addfood">
         <label class="field wide">Food<input id="ff-name" required value="${esc(f.name||"")}" placeholder="e.g. Pad see ew"></label>
         <label class="field">kcal<input id="ff-kcal" type="number" inputmode="numeric" required value="${esc(f.kcal||"")}"></label>
