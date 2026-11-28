@@ -572,6 +572,7 @@ function estimate(){
     S.est={res:{name:String(r.name||desc||"Meal").slice(0,60),items,kcal:Math.round(kcal),protein_g:Math.round(prot),confidence:["low","medium","high"].includes(r.confidence)?r.confidence:"medium",tip:String(r.tip||"").slice(0,200)}};
   }).catch(e=>{S.est={err:estErr(e&&e.code)}}).finally(()=>{if(S.view==="food")render()});
 }
+function fsUrl(q){q=(q||"").trim();return q?"https://www.fatsecret.com/calories-nutrition/search?q="+encodeURIComponent(q):"https://www.fatsecret.com/calories-nutrition/"}
 function viewSetup(){
   const p=S.profile;
   return `<div class="view"><section class="card"><h2>Set up</h2>
@@ -659,7 +660,9 @@ function viewFood(){
         <label class="field">Protein g<input id="ff-p" type="number" inputmode="numeric" value="${esc(f.p||"")}"></label>
         <label class="field" style="flex-direction:row;display:flex;align-items:center;gap:6px;color:var(--fg)"><input id="ff-save" type="checkbox" style="width:auto"> Keep as a button</label>
         <button class="btn primary" type="submit">Add</button>
-      </form>${S.fdErr?`<p class="err">${esc(S.fdErr)}</p>`:""}</section>
+      </form>
+      <div class="btns" style="margin-top:10px"><a class="btn" id="fs-link" href="${fsUrl(f.name)}" target="_blank" rel="noopener">Look up calories on FatSecret ↗</a></div>
+      <p class="muted small" style="margin:6px 0 0">Searches for the name you typed. Note the calories and protein for your portion, then come back and fill them in.</p>${S.fdErr?`<p class="err">${esc(S.fdErr)}</p>`:""}</section>
     <section class="card"><h2>Tap to add</h2>
       <p class="muted small" style="margin:-4px 0 10px">Typical street portions, estimated. Turn on “Edit first” to adjust the numbers before adding.</p>
       <div class="btns" style="margin-bottom:10px"><button class="btn ${S.editFirst?"primary":""}" data-act="editfirst">${S.editFirst?"Edit first: on":"Edit first: off"}</button></div>
@@ -948,7 +951,7 @@ document.addEventListener("submit",ev=>{
 });
 document.addEventListener("input",ev=>{
   const el=ev.target, k=S.date;
-  if(el.id&&el.id.startsWith("ff-")){S.fd={name:document.getElementById("ff-name").value,kcal:document.getElementById("ff-kcal").value,p:document.getElementById("ff-p").value};return}
+  if(el.id&&el.id.startsWith("ff-")){S.fd={name:document.getElementById("ff-name").value,kcal:document.getElementById("ff-kcal").value,p:document.getElementById("ff-p").value};const fl=document.getElementById("fs-link");if(fl)fl.href=fsUrl(S.fd.name);return}
   if(el.dataset.est){S.estDesc=el.value;return}
   if(el.id==="calc-name"){S.calcName=el.value;return}
   if(el.dataset.cg!=null){const l=S.calc&&S.calc[+el.dataset.cg];if(l)l.g=num(el.value);return}
