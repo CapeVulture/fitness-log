@@ -572,6 +572,8 @@ function estimate(){
     S.est={res:{name:String(r.name||desc||"Meal").slice(0,60),items,kcal:Math.round(kcal),protein_g:Math.round(prot),confidence:["low","medium","high"].includes(r.confidence)?r.confidence:"medium",tip:String(r.tip||"").slice(0,200)}};
   }).catch(e=>{S.est={err:estErr(e&&e.code)}}).finally(()=>{if(S.view==="food")render()});
 }
+function per100Calc(f){const k=num(f.kcal),p=num(f.p)||0,g=num(f.grams);if(!f.per100||k==null||!g)return null;return {k:k*g/100,p:p*g/100,g}}
+function per100Text(f){const r=per100Calc(f);return r?`= ${fmt(r.k)} kcal · ${fmt(r.p)} g protein for ${fmt(r.g)} g`:""}
 function fsUrl(q){q=(q||"").trim();return q?"https://www.fatsecret.com/calories-nutrition/search?q="+encodeURIComponent(q):"https://www.fatsecret.com/calories-nutrition/"}
 function viewSetup(){
   const p=S.profile;
@@ -654,10 +656,13 @@ function viewFood(){
     ${foodCalcCard()}
     <section class="card"><h2>Add your own</h2>
       <p class="muted small" style="margin:-4px 0 10px">Type the calories if you know them. If not, use the calculator: pick the food or dish under By weight and enter the grams.</p>
-      <form class="addform" id="addfood">
+      <form class="addform" id="addfood" novalidate>
         <label class="field wide">Food<input id="ff-name" value="${esc(f.name||"")}" placeholder="e.g. Pad see ew"></label>
-        <label class="field">kcal<input id="ff-kcal" type="number" inputmode="numeric" value="${esc(f.kcal||"")}"></label>
-        <label class="field">Protein g<input id="ff-p" type="number" inputmode="numeric" value="${esc(f.p||"")}"></label>
+        <label class="field">kcal<input id="ff-kcal" type="number" step="any" inputmode="decimal" value="${esc(f.kcal||"")}"></label>
+        <label class="field">Protein g<input id="ff-p" type="number" step="any" inputmode="decimal" value="${esc(f.p||"")}"></label>
+        <label class="field" style="flex-direction:row;display:flex;align-items:center;gap:6px;color:var(--fg)"><input id="ff-per100" type="checkbox" style="width:auto" ${f.per100?"checked":""}> Values are per 100 g</label>
+        <label class="field" id="ff-grams-wrap" ${f.per100?"":"hidden"}>Grams eaten<input id="ff-grams" type="number" step="any" inputmode="decimal" value="${esc(f.grams||"")}"></label>
+        <span class="small num" id="ff-calc" style="align-self:center">${per100Text(f)}</span>
         <label class="field" style="flex-direction:row;display:flex;align-items:center;gap:6px;color:var(--fg)"><input id="ff-save" type="checkbox" style="width:auto"> Keep as a button</label>
         <button class="btn primary" type="submit">Add</button>
       </form>
@@ -942,7 +947,11 @@ function addMeal(d,name,kcal,p){(d.meals=d.meals||[]).push({id:uid(),name,kcal:+
 document.addEventListener("submit",ev=>{
   if(ev.target.id==="setup"){ev.preventDefault();doSetup();return}
   if(ev.target.id!=="addfood")return; ev.preventDefault();
-  const name=document.getElementById("ff-name").value.trim(),kcal=num(document.getElementById("ff-kcal").value),p=num(document.getElementById("ff-p").value)||0;
+  let name=document.getElementById("ff-name").value.trim(),kcal=num(document.getElementById("ff-kcal").value),p=num(document.getElementById("ff-p").value)||0;
+  const f100=Object.assign({},S.fd,{kcal:document.getElementById("ff-kcal").value,p:document.getElementById("ff-p").value,per100:document.getElementById("ff-per100").checked,grams:document.getElementById("ff-grams").value});
+  if(f100.per100&&kcal!=null&&!num(f100.grams)){S.fd=f100;S.fdErr="Enter the grams you ate, or untick “Values are per 100 g”.";render();return}
+  const r100=per100Calc(f100);
+  if(r100){kcal=Math.round(r100.k);p=Math.round(r100.p);name=name+" ("+fmt(r100.g)+" g)"}
   if(!name||kcal==null){S.fdErr=!name?"Type a name for the food.":"Type the calories. Don't know them? Use the calculator above: pick the food or dish under By weight and enter the grams.";render();return}
   S.fdErr="";
   const d=editDay(S.date); addMeal(d,name,kcal,p);
@@ -951,7 +960,8 @@ document.addEventListener("submit",ev=>{
 });
 document.addEventListener("input",ev=>{
   const el=ev.target, k=S.date;
-  if(el.id&&el.id.startsWith("ff-")){S.fd={name:document.getElementById("ff-name").value,kcal:document.getElementById("ff-kcal").value,p:document.getElementById("ff-p").value};const fl=document.getElementById("fs-link");if(fl)fl.href=fsUrl(S.fd.name);return}
+  if(el.id&&el.id.startsWith("ff-")&&el.id!=="ff-save"){S.fd={name:document.getElementById("ff-name").value,kcal:document.getElementById("ff-kcal").value,p:document.getElementById("ff-p").value,per100:document.getElementById("ff-per100").checked,grams:document.getElementById("ff-grams").value};
+    const gw=document.getElementById("ff-grams-wrap");if(gw)gw.hidden=!S.fd.per100;const fc=document.getElementById("ff-calc");if(fc)fc.textContent=per100Text(S.fd);const fl=document.getElementById("fs-link");if(fl)fl.href=fsUrl(S.fd.name);return}
   if(el.dataset.est){S.estDesc=el.value;return}
   if(el.id==="calc-name"){S.calcName=el.value;return}
   if(el.dataset.cg!=null){const l=S.calc&&S.calc[+el.dataset.cg];if(l)l.g=num(el.value);return}
