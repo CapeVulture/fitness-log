@@ -584,6 +584,20 @@ function estimate(){
     S.est={res:{name:String(r.name||desc||"Meal").slice(0,60),items,kcal:Math.round(kcal),protein_g:Math.round(prot),confidence:["low","medium","high"].includes(r.confidence)?r.confidence:"medium",tip:String(r.tip||"").slice(0,200)}};
   }).catch(e=>{S.est={err:estErr(e&&e.code)}}).finally(()=>{if(S.view==="food")render()});
 }
+/* My foods: everything the user adds is kept, newest first, one entry per name. */
+const sameName=(a,b)=>String(a).trim().toLowerCase()===String(b).trim().toLowerCase();
+function rememberFood(name,kcal,p){
+  const f={name:String(name).trim(),kcal:+kcal||0,p:+p||0};
+  const builtIn=FOODS.some(x=>sameName(x[0],f.name)&&x[2]===f.kcal&&x[3]===f.p);
+  const rest=(S.profile.customFoods||[]).filter(x=>!sameName(x.name,f.name));
+  S.profile.customFoods=builtIn?rest:[f].concat(rest);profileDirty=true}
+function backfillFoods(){ // once: foods logged before they were saved automatically
+  if(S.profile.foodsBackfilled)return;
+  Object.keys(S.days).sort().forEach(k=>(S.days[k].meals||[]).forEach(m=>rememberFood(m.name,m.kcal,m.p)));
+  S.profile.foodsBackfilled=true;profileDirty=true;scheduleSave()}
+function allFoods(){
+  const mine=(S.profile.customFoods||[]).map(x=>({n:x.name,th:"",k:x.kcal,p:x.p,c:1}));
+  return mine.concat(FOODS.filter(x=>!mine.some(m=>sameName(m.n,x[0]))).map(x=>({n:x[0],th:x[1],k:x[2],p:x[3]})))}
 function per100Calc(f){const k=num(f.kcal),p=num(f.p)||0,g=num(f.grams);if(!f.per100||k==null||!g)return null;return {k:k*g/100,p:p*g/100,g}}
 function per100Text(f){const r=per100Calc(f);return r?`= ${fmt(r.k)} kcal · ${fmt(r.p)} g protein for ${fmt(r.g)} g`:""}
 function fsUrl(q){q=(q||"").trim();return q?"https://www.fatsecret.com/calories-nutrition/search?q="+encodeURIComponent(q):"https://www.fatsecret.com/calories-nutrition/"}
@@ -658,7 +672,7 @@ function viewFood(){
     <label class="field">Time<input id="em-time" data-em="time" type="time" value="${esc(em.time)}"></label>
     <button class="btn primary" data-act="mealsave">Save</button><button class="btn" data-act="mealcancel">Cancel</button>
     ${em.err?`<p class="err" style="flex-basis:100%">${esc(em.err)}</p>`:""}</div></div>`:`<div class="meal"><div class="nm">${esc(m.name)}<div class="muted small">${esc(m.time||"")}</div></div><div class="k">${fmt(m.kcal)} kcal<br><span class="muted">${fmt(m.p)} g protein</span></div><button class="btn" data-act="editmeal" data-id="${m.id}" aria-label="Edit ${esc(m.name)}">Edit</button><button class="x" data-act="delmeal" data-id="${m.id}" aria-label="Remove ${esc(m.name)}">×</button></div>`).join("");
-  const all=FOODS.map(x=>({n:x[0],th:x[1],k:x[2],p:x[3]})).concat((S.profile.customFoods||[]).map(x=>({n:x.name,th:"",k:x.kcal,p:x.p,c:1})));
+  const all=allFoods(),mine=(S.profile.customFoods||[]).length;if(!mine)S.removing=false;
   const left=p.kcal-t.k, pleft=p.protein-t.p;
   return `<div class="view two">
   <div class="col">
@@ -682,16 +696,15 @@ function viewFood(){
         <label class="field" style="flex-direction:row;display:flex;align-items:center;gap:6px;color:var(--fg)"><input id="ff-per100" type="checkbox" style="width:auto" ${f.per100?"checked":""}> Values are per 100 g</label>
         <label class="field" id="ff-grams-wrap" ${f.per100?"":"hidden"}>Grams eaten<input id="ff-grams" type="number" step="any" inputmode="decimal" value="${esc(f.grams||"")}"></label>
         <span class="small num" id="ff-calc" style="align-self:center">${per100Text(f)}</span>
-        <label class="field" style="flex-direction:row;display:flex;align-items:center;gap:6px;color:var(--fg)"><input id="ff-save" type="checkbox" style="width:auto"> Keep as a button</label>
         <button class="btn primary" type="submit">Add</button>
       </form>
       <div class="btns" style="margin-top:10px"><a class="btn" id="fs-link" href="${fsUrl(f.name)}" target="_blank" rel="noopener">Look up calories on FatSecret ↗</a></div>
       <p class="muted small" style="margin:6px 0 0">Searches for the name you typed. Note the calories and protein for your portion, then come back and fill them in.</p>${S.fdErr?`<p class="err">${esc(S.fdErr)}</p>`:""}</section>
     <section class="card"><h2>Tap to add</h2>
-      <p class="muted small" style="margin:-4px 0 10px">Typical street portions, estimated. Turn on “Edit first” to adjust the numbers before adding.</p>
-      <div class="btns" style="margin-bottom:10px"><button class="btn ${S.editFirst?"primary":""}" data-act="editfirst">${S.editFirst?"Edit first: on":"Edit first: off"}</button></div>
-      <div class="presets">${all.map((x,i)=>`<button class="preset" data-act="preset" data-i="${i}"><b>${esc(x.n)}</b>${x.th?`<span class="th">${esc(x.th)}</span>`:""}<span class="num">${x.k} kcal · ${x.p} g</span></button>`).join("")}</div>
-      ${(S.profile.customFoods||[]).length?`<div class="btns" style="margin-top:10px"><button class="btn" data-act="clearcustom">Remove my saved buttons</button></div>`:""}
+      <p class="muted small" style="margin:-4px 0 10px">Foods you have added come first, then typical street portions (estimated). Turn on “Edit first” to adjust the numbers before adding.</p>
+      <div class="btns" style="margin-bottom:10px"><button class="btn ${S.editFirst?"primary":""}" data-act="editfirst">${S.editFirst?"Edit first: on":"Edit first: off"}</button>${mine?`<button class="btn ${S.removing?"primary":""}" data-act="removing">${S.removing?"Done removing":"Remove my foods"}</button>`:""}</div>
+      ${S.removing?'<p class="small mid" style="margin:0 0 8px">Tap one of your foods to take it off this list. Days already logged stay as they are.</p>':""}
+      <div class="presets">${all.map((x,i)=>`<button class="preset" data-act="preset" data-i="${i}"><b>${esc(x.n)}</b>${x.th?`<span class="th">${esc(x.th)}</span>`:""}<span class="num">${x.k} kcal · ${x.p} g</span>${x.c?`<span>${S.removing?"× Remove":"My food"}</span>`:""}</button>`).join("")}</div>
     </section>
   </div></div>`;
 }
@@ -928,7 +941,7 @@ document.addEventListener("click",ev=>{
   if(act==="dlexport"){if(downloadsNS)dlExport();return}
   if(act==="export"){exportBackup();return}
   if(act==="impno"){S.importPending=null;render();return}
-  if(act==="impyes"){const ip=S.importPending;if(!ip)return;S.days=ip.days;S.profile=Object.assign({},DEFAULT_PROFILE,ip.profile,{setupDone:true});S.importPending=null;dirty.clear();profileDirty=true;flush();render();return}
+  if(act==="impyes"){const ip=S.importPending;if(!ip)return;S.days=ip.days;S.profile=Object.assign({},DEFAULT_PROFILE,ip.profile,{setupDone:true});S.importPending=null;dirty.clear();profileDirty=true;backfillFoods();flush();render();return}
   if(act==="histrange"){S.histRange=b.dataset.v;render();return}
   if(act==="rate"){S.rate=Number(b.dataset.v);render();return}
   if(act==="estimate"){if(sampleNS&&!(S.est&&S.est.busy))estimate();return}
@@ -936,16 +949,18 @@ document.addEventListener("click",ev=>{
   if(act==="estclear"){S.est=null;S.estDesc="";S.photo=null;render();return}
   if(act==="calcadd"){(S.calc=S.calc||[]).push({i:0,g:null});render();const el=document.getElementById("calc-i-"+(S.calc.length-1));if(el)el.focus();return}
   if(act==="calcdel"){S.calc.splice(+b.dataset.n,1);render();return}
-  if(act==="estadd"){const r=S.est&&S.est.res;if(!r)return;addMeal(editDay(k),r.name,r.kcal,r.protein_g);S.est=null;S.estDesc="";S.photo=null;touch(k);render();return}
-  if(act==="calclog"){const t=calcTotals();if(!t.k)return;const nm=(S.calcName||"").trim()||(S.calc||[]).map(l=>FOOD100[l.i][0].split(",")[0]).join(", ").slice(0,60);addMeal(editDay(k),nm,Math.round(t.k),Math.round(t.p));S.calc=[];S.calcName="";touch(k);render();return}
+  if(act==="estadd"){const r=S.est&&S.est.res;if(!r)return;addMeal(editDay(k),r.name,r.kcal,r.protein_g);rememberFood(r.name,r.kcal,r.protein_g);S.est=null;S.estDesc="";S.photo=null;touch(k);render();return}
+  if(act==="calclog"){const t=calcTotals();if(!t.k)return;const nm=(S.calcName||"").trim()||(S.calc||[]).map(l=>FOOD100[l.i][0].split(",")[0]).join(", ").slice(0,60);addMeal(editDay(k),nm,Math.round(t.k),Math.round(t.p));rememberFood(nm,Math.round(t.k),Math.round(t.p));S.calc=[];S.calcName="";touch(k);render();return}
   if(act==="editfirst"){S.editFirst=!S.editFirst;render();return}
   if(act==="anchor"){S.profile.climbAnchor=S.date;profileDirty=true;scheduleSave();render();return}
-  if(act==="clearcustom"){S.profile.customFoods=[];profileDirty=true;scheduleSave();render();return}
+  if(act==="removing"){S.removing=!S.removing;render();return}
+  if(act==="preset"&&S.removing){const f=allFoods()[+b.dataset.i];if(f&&f.c){S.profile.customFoods=S.profile.customFoods.filter(x=>!sameName(x.name,f.n));profileDirty=true;scheduleSave();render()}return}
   if(act==="editmeal"){const m=(getDay(k).meals||[]).find(m=>m.id===b.dataset.id);if(!m)return;S.editMeal={id:m.id,name:m.name,kcal:m.kcal,p:m.p,time:m.time||""};render();return}
   if(act==="mealcancel"){S.editMeal=null;render();return}
   if(act==="mealsave"){const e=S.editMeal;if(!e)return;const name=String(e.name).trim(),kcal=num(e.kcal),prot=String(e.p).trim()===""?0:num(e.p);
     if(!name||kcal==null||prot==null){e.err=!name?"Type a name for the food.":"Type the calories and protein as numbers.";render();return}
-    const m=(editDay(k).meals||[]).find(m=>m.id===e.id);if(m){Object.assign(m,{name,kcal,p:prot,time:e.time});touch(k)}S.editMeal=null;render();return}
+    const m=(editDay(k).meals||[]).find(m=>m.id===e.id);if(m){if(!sameName(m.name,name))S.profile.customFoods=(S.profile.customFoods||[]).filter(x=>!(sameName(x.name,m.name)&&x.kcal===m.kcal&&x.p===m.p));
+      Object.assign(m,{name,kcal,p:prot,time:e.time});rememberFood(name,kcal,prot);touch(k)}S.editMeal=null;render();return}
   const d=editDay(k);
   if(act==="toggle"){const s=findSess(d,b.dataset.id);if(s)s.done=!s.done}
   else if(act==="water"){d.water=Math.max(0,(d.water||0)+Number(b.dataset.v))}
@@ -953,8 +968,7 @@ document.addEventListener("click",ev=>{
   else if(act==="floors"){d.floors=Math.max(0,(d.floors||0)+Number(b.dataset.v))}
   else if(act==="delmeal"){d.meals=(d.meals||[]).filter(m=>m.id!==b.dataset.id)}
   else if(act==="preset"){
-    const all=FOODS.map(x=>({n:x[0],k:x[2],p:x[3]})).concat((S.profile.customFoods||[]).map(x=>({n:x.name,k:x.kcal,p:x.p})));
-    const f=all[+b.dataset.i]; if(!f)return;
+    const f=allFoods()[+b.dataset.i]; if(!f)return;
     if(S.editFirst){S.fd={name:f.n,kcal:f.k,p:f.p};render();const el=document.getElementById("ff-kcal");if(el){el.focus();el.scrollIntoView({block:"center"})}return}
     addMeal(d,f.n,f.k,f.p);
   }
@@ -979,12 +993,12 @@ document.addEventListener("submit",ev=>{
   if(!name||kcal==null){S.fdErr=!name?"Type a name for the food.":"Type the calories. Don't know them? Use the calculator above: pick the food or dish under By weight and enter the grams.";render();return}
   S.fdErr="";
   const d=editDay(S.date); addMeal(d,name,kcal,p);
-  if(document.getElementById("ff-save").checked){S.profile.customFoods=(S.profile.customFoods||[]).concat({name,kcal,p});profileDirty=true}
+  rememberFood(name,kcal,p);
   S.fd={}; touch(S.date); render();
 });
 document.addEventListener("input",ev=>{
   const el=ev.target, k=S.date;
-  if(el.id&&el.id.startsWith("ff-")&&el.id!=="ff-save"){S.fd={name:document.getElementById("ff-name").value,kcal:document.getElementById("ff-kcal").value,p:document.getElementById("ff-p").value,per100:document.getElementById("ff-per100").checked,grams:document.getElementById("ff-grams").value};
+  if(el.id&&el.id.startsWith("ff-")){S.fd={name:document.getElementById("ff-name").value,kcal:document.getElementById("ff-kcal").value,p:document.getElementById("ff-p").value,per100:document.getElementById("ff-per100").checked,grams:document.getElementById("ff-grams").value};
     const gw=document.getElementById("ff-grams-wrap");if(gw)gw.hidden=!S.fd.per100;const fc=document.getElementById("ff-calc");if(fc)fc.textContent=per100Text(S.fd);const fl=document.getElementById("fs-link");if(fl)fl.href=fsUrl(S.fd.name);return}
   if(el.dataset.em){if(S.editMeal)S.editMeal[el.dataset.em]=el.value;return}
   if(el.dataset.est){S.estDesc=el.value;return}
@@ -1017,7 +1031,7 @@ setInterval(()=>{newDayCheck();if(S.view==="today"&&!document.activeElement.matc
   catch(e){showBanner("This browser is blocking storage, so entries can't be kept. Make sure you're not in a private window.")}
   S.loaded=true;
   try{if(navigator.storage&&navigator.storage.persist)navigator.storage.persist()}catch(e){}
-  route();setStatus("Saved on this device");
+  backfillFoods();route();setStatus("Saved on this device");
 })();
 document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="hidden"&&(dirty.size||profileDirty)){clearTimeout(saveTimer);flush()}});
 window.addEventListener("pagehide",()=>{if(dirty.size||profileDirty)flush()});
