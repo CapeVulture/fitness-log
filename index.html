@@ -402,6 +402,7 @@ function viewToday(){
     <a class="btn" href="#train">Log</a></div></div>`}).join("");
   return `<div class="view two">
   <div class="col">
+    ${backupReminder()}
     <section class="card plan">
       <div class="eyebrow">${DAYN[parseKey(k).getDay()]} · ${p.day}</div>
       <h2>${esc(p.name)}</h2><p>${esc(p.focus)}</p>
@@ -651,10 +652,28 @@ function backupCard(){
   const warn=n>3&&(age==null||age>=14);
   return `<section class="card"><h2>Backup</h2>
     <p class="small ${warn?"mid":"muted"}" style="margin:-4px 0 10px">${lb?`Last backup ${age===0?"today":age+" day"+(age===1?"":"s")+" ago"}.`:"No backup yet."} Your entries live only on this device. Clearing the browser's data or losing the phone would lose them, so back up every week or two.</p>
-    <div class="btns" style="margin-bottom:10px"><button class="btn primary" data-act="export">Export backup</button></div>
+    <div class="btns" style="margin-bottom:10px"><button class="btn primary" data-act="export">Export backup</button><button class="btn" data-act="backuptext">Show as text</button></div>${textBlock()}
     <p class="muted small" style="margin:0 0 8px">To copy your data to your tablet: export here, send the file to the tablet (Google Drive, LINE or email), then open it below on the tablet.</p>
     ${importControls()}</section>`;
 }
+function backupJson(){return JSON.stringify({app:"fitness-log",version:1,exported:new Date().toISOString(),profile:S.profile,days:S.days})}
+function textBlock(){return S.showText?`<p class="muted small" style="margin:8px 0 6px">Copy all of this text and paste it into a message to yourself or to Claude. Then save it, so it counts as a backup.</p><textarea id="bk-text" readonly rows="6" style="width:100%;font-size:12px">${esc(backupJson())}</textarea><div class="btns" style="margin-top:6px"><button class="btn primary" data-act="backupcopy">Copy text</button></div>`:""}
+function backupCopy(){
+  const ta=document.getElementById("bk-text");if(!ta)return;
+  const done=()=>{S.profile.lastBackup=todayKey();profileDirty=true;flush();S.showText=false;render();showBanner("Copied. Paste it somewhere safe now.");setTimeout(()=>showBanner(""),6000)};
+  const fail=()=>{showBanner("Couldn't copy automatically. The text is selected: touch and hold it, then tap Copy.")};
+  ta.focus();ta.select();ta.setSelectionRange(0,ta.value.length);
+  let ok=false;try{ok=document.execCommand("copy")}catch(e){}
+  if(ok){done();return}
+  try{if(navigator.clipboard&&navigator.clipboard.writeText){navigator.clipboard.writeText(ta.value).then(done,fail);return}}catch(e){}
+  fail()}
+function backupReminder(){
+  const n=Object.keys(S.days).filter(k=>hasContent(S.days[k])).length;if(!n)return "";
+  const lb=S.profile.lastBackup;const age=lb?Math.round((parseKey(todayKey())-parseKey(lb))/864e5):null;
+  if(lb&&age<3)return "";
+  return `<section class="card" style="border-left:4px solid #d9930d"><h2>Back up your entries</h2>
+    <p class="small" style="margin:-4px 0 10px">${lb?"Last backup "+age+" days ago.":"You have never backed up."} Your entries are only on this phone. One tap keeps a copy safe.</p>
+    <div class="btns"><button class="btn primary" data-act="export">Back up now</button><button class="btn" data-act="backuptext">Show as text</button></div>${textBlock()}</section>`}
 function doSetup(){
   const g=id=>num(document.getElementById(id).value);
   const h=g("su-height"),a=g("su-age"),w=round1(g("su-weight")),goal=round1(g("su-goal"));
@@ -963,6 +982,8 @@ document.addEventListener("click",ev=>{
   if(act==="range"){S.chartRange=b.dataset.v;render();return}
   if(act==="dlexport"){if(downloadsNS)dlExport();return}
   if(act==="export"){exportBackup();return}
+  if(act==="backuptext"){S.showText=!S.showText;render();return}
+  if(act==="backupcopy"){backupCopy();return}
   if(act==="impno"){S.importPending=null;render();return}
   if(act==="impyes"){const ip=S.importPending;if(!ip)return;S.days=ip.days;S.profile=Object.assign({},DEFAULT_PROFILE,ip.profile,{setupDone:true});S.importPending=null;dirty.clear();fullWrite=true;profileDirty=true;backfillFoods();flush();render();return}
   if(act==="histrange"){S.histRange=b.dataset.v;render();return}
