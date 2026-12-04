@@ -301,10 +301,33 @@ function touch(k){dirty.add(k);scheduleSave()}
 function setStatus(t){const el=document.getElementById("dSub");el.dataset.status=t;renderHeader()}
 function scheduleSave(){clearTimeout(saveTimer);saveTimer=setTimeout(flush,250);setStatus("Saving…")}
 const LS_DAYS="fitlog.days", LS_PROF="fitlog.profile";
+let fullWrite=false;const goneMeals=new Set();
+function readStored(){try{return JSON.parse(localStorage.getItem(LS_DAYS))||{}}catch(e){return {}}}
+function hasContent(d){return !!(d&&((d.meals||[]).length||d.weight||d.treats||d.drinks||d.water||(d.sessions||[]).some(s=>s.done)))}
+function lastEntryText(){const ks=Object.keys(S.days).filter(k=>hasContent(S.days[k])).sort();if(!ks.length)return "";return " · last entry "+parseKey(ks[ks.length-1]).toLocaleDateString("en-GB",{weekday:"short",day:"numeric",month:"short"})}
+function mergeMeals(mine,theirs){ // keep meals another open copy saved; never lose one just because this copy is older
+  const ids=new Set((mine.meals||[]).map(m=>m.id));
+  (theirs.meals||[]).forEach(m=>{if(!ids.has(m.id)&&!goneMeals.has(m.id))(mine.meals=mine.meals||[]).push(m)});
+  if(mine.meals&&mine.meals.length)mine.meals.sort((a,b)=>String(a.time||"").localeCompare(String(b.time||"")))}
 async function flush(){
-  try{localStorage.setItem(LS_DAYS,JSON.stringify(S.days));localStorage.setItem(LS_PROF,JSON.stringify(S.profile));dirty.clear();profileDirty=false;setStatus("Saved on this device")}
+  try{
+    const stored=fullWrite?{}:readStored();
+    for(const k of Object.keys(stored)){if(dirty.has(k)){if(S.days[k])mergeMeals(S.days[k],stored[k]);}else S.days[k]=stored[k]}
+    if(fullWrite){for(const k of Object.keys(S.days))stored[k]=S.days[k]}
+    else dirty.forEach(k=>{if(S.days[k])stored[k]=S.days[k]});
+    localStorage.setItem(LS_DAYS,JSON.stringify(stored));
+    if(profileDirty||fullWrite)localStorage.setItem(LS_PROF,JSON.stringify(S.profile));
+    S.days=stored;dirty.clear();profileDirty=false;fullWrite=false;setStatus("Saved on this device"+lastEntryText())}
   catch(e){showBanner("Couldn't save: storage on this device is full or blocked. Export a backup from the Progress tab now.");setStatus("Not saved")}
 }
+function refreshFromStore(){ // another open copy saved something: pick it up instead of overwriting it later
+  const stored=readStored();
+  for(const k of Object.keys(stored)){if(dirty.has(k)){if(S.days[k])mergeMeals(S.days[k],stored[k])}else S.days[k]=stored[k]}
+  if(!profileDirty){try{const p=localStorage.getItem(LS_PROF);if(p)S.profile=Object.assign({},DEFAULT_PROFILE,JSON.parse(p))}catch(e){}}
+  setStatus("Saved on this device"+lastEntryText());
+  if(!busyTyping())render()}
+window.addEventListener("storage",e=>{if(e.key===LS_DAYS||e.key===LS_PROF)refreshFromStore()});
+document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible"&&S.loaded&&!dirty.size&&!profileDirty)refreshFromStore()});
 function saveError(e){
   const c=e&&e.code;
   if(c==="quota_exceeded") return "Storage is full, so this entry wasn't saved.";
@@ -941,7 +964,7 @@ document.addEventListener("click",ev=>{
   if(act==="dlexport"){if(downloadsNS)dlExport();return}
   if(act==="export"){exportBackup();return}
   if(act==="impno"){S.importPending=null;render();return}
-  if(act==="impyes"){const ip=S.importPending;if(!ip)return;S.days=ip.days;S.profile=Object.assign({},DEFAULT_PROFILE,ip.profile,{setupDone:true});S.importPending=null;dirty.clear();profileDirty=true;backfillFoods();flush();render();return}
+  if(act==="impyes"){const ip=S.importPending;if(!ip)return;S.days=ip.days;S.profile=Object.assign({},DEFAULT_PROFILE,ip.profile,{setupDone:true});S.importPending=null;dirty.clear();fullWrite=true;profileDirty=true;backfillFoods();flush();render();return}
   if(act==="histrange"){S.histRange=b.dataset.v;render();return}
   if(act==="rate"){S.rate=Number(b.dataset.v);render();return}
   if(act==="estimate"){if(sampleNS&&!(S.est&&S.est.busy))estimate();return}
@@ -966,7 +989,7 @@ document.addEventListener("click",ev=>{
   else if(act==="water"){d.water=Math.max(0,(d.water||0)+Number(b.dataset.v))}
   else if(act==="count"){const f=b.dataset.f;d[f]=Math.max(0,(d[f]||0)+Number(b.dataset.v))}
   else if(act==="floors"){d.floors=Math.max(0,(d.floors||0)+Number(b.dataset.v))}
-  else if(act==="delmeal"){d.meals=(d.meals||[]).filter(m=>m.id!==b.dataset.id)}
+  else if(act==="delmeal"){goneMeals.add(b.dataset.id);d.meals=(d.meals||[]).filter(m=>m.id!==b.dataset.id)}
   else if(act==="preset"){
     const f=allFoods()[+b.dataset.i]; if(!f)return;
     if(S.editFirst){S.fd={name:f.n,kcal:f.k,p:f.p};render();const el=document.getElementById("ff-kcal");if(el){el.focus();el.scrollIntoView({block:"center"})}return}
@@ -1031,7 +1054,8 @@ setInterval(()=>{newDayCheck();if(S.view==="today"&&!document.activeElement.matc
   catch(e){showBanner("This browser is blocking storage, so entries can't be kept. Make sure you're not in a private window.")}
   S.loaded=true;
   try{if(navigator.storage&&navigator.storage.persist)navigator.storage.persist()}catch(e){}
-  backfillFoods();route();setStatus("Saved on this device");
+  backfillFoods();route();setStatus("Saved on this device"+lastEntryText());
+  if(S.profile.setupDone&&!Object.keys(S.days).some(k=>hasContent(S.days[k])))showBanner("No entries found on this device. If you logged before, you may have opened a different copy (a private tab, another browser or an old shortcut). Open the original one, or import a backup under Progress.");
 })();
 document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="hidden"&&(dirty.size||profileDirty)){clearTimeout(saveTimer);flush()}});
 window.addEventListener("pagehide",()=>{if(dirty.size||profileDirty)flush()});
